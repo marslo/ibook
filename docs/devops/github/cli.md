@@ -6,6 +6,7 @@
 - [authentication](#authentication)
   - [authentication scopes](#authentication-scopes)
   - [list repos and permissions](#list-repos-and-permissions)
+  - [setup-git](#setup-git)
 - [commits](#commits)
   - [list commit](#list-commit)
   - [get commit created time](#get-commit-created-time)
@@ -177,6 +178,32 @@ $ gh repo list "${OWNER}" --limit 10000 --json nameWithOwner,viewerPermission \
            | .[]
            | "\(.viewerPermission)\t\(.nameWithOwner)"' |
   column -t
+```
+
+### setup-git
+```bash
+# set
+$ gh auth setup-git --hostname 'github.com'
+```
+
+```bash
+# unset credential.*.helper
+$ git config --global --show-origin --get-regexp '^credential\..*helper$'
+file:/Users/marslo/.gitconfig   credential.https://github.com.helper
+file:/Users/marslo/.gitconfig   credential.https://github.com.helper !/opt/homebrew/bin/gh auth git-credential
+file:/Users/marslo/.gitconfig   credential.https://gist.github.com.helper
+file:/Users/marslo/.gitconfig   credential.https://gist.github.com.helper !/opt/homebrew/bin/gh auth git-credential
+
+$ git config --global --unset-all credential.https://github.com.helper '^$'
+$ git config --global --unset-all credential.https://gist.github.com.helper '^$'
+
+# unset credential.*
+$ git config --global --show-origin --get-regexp '^credential\..*helper$'
+file:/Users/marslo/.gitconfig   credential.https://github.com.helper !/opt/homebrew/bin/gh auth git-credential
+file:/Users/marslo/.gitconfig   credential.https://gist.github.com.helper !/opt/homebrew/bin/gh auth git-credential
+
+$ git config --global --remove-section credential.https://github.com
+$ git config --global --remove-section credential.https://gist.github.com
 ```
 
 ## commits

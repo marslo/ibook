@@ -6,7 +6,7 @@
   - [ssh config](#ssh-config)
 - [with https](#with-https)
   - [gitconfig](#gitconfig-1)
-  - [setup .git-credentials](#setup-git-credentials)
+  - [credentials](#credentials)
 - [PATTERN FORMAT](#pattern-format)
   - [git wildmatch (PATHNAME mode — hasconfig / includeIf / gitignore)](#git-wildmatch-pathname-mode--hasconfig--includeif--gitignore)
 - [git hook and alias](#git-hook-and-alias)
@@ -176,7 +176,9 @@
 ```
 {% endcodegroup %}
 
-### setup .git-credentials
+### credentials
+
+#### setup .git-credentials
 ```bash
 $ echo -e "protocol=https\nhost=github.com\nusername=john@work.com\npassword=${PAT_WORK}\n" |
       git credential-store --file ~/.gitconfig.d/.git-credentials store
@@ -194,6 +196,41 @@ $ printf "protocol=https\nhost=github.com\nusername=john@work.com\n" | git crede
 
 # to check in git-credentials file
 $ printf "protocol=https\nhost=github.com\nusername=john@work.com\n" | git credential-store --file ~/.gitconfig.d/.git-credentials get
+```
+
+#### using gh credential helper
+
+> [!TIP|label:for https protocol only:]
+> 1. setup gh CLI
+> 2. authenticate with `gh auth login`
+
+```bash
+# to check the gh auth token for jenkins account dynamically
+$ cat ~/.gitconfig.d/accounts/jenkins
+[user]
+  name     = jenkins
+  email    = jenkins@work.com
+
+[credential "https://github.com/Company-Org"]
+  username = jenkins
+  helper   =
+  helper   = "!f() { test \"$1\" = get && echo username=jenkins && echo \"password=$(gh auth token -h github.com -u jenkins)\"; }; f"
+
+# vim:tabstop=2:softtabstop=2:shiftwidth=2:expandtab:filetype=gitconfig:
+```
+```bash
+# or using the current gh helper
+$ cat ~/.gitconfig.d/accounts/jenkins
+[user]
+  name     = jenkins
+  email    = jenkins@work.com
+
+[credential "https://github.com/Company-Org"]
+  username = jenkins
+  helper   =
+  helper   = !gh auth git-credential
+
+# vim:tabstop=2:softtabstop=2:shiftwidth=2:expandtab:filetype=gitconfig:
 ```
 
 ## PATTERN FORMAT

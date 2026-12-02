@@ -9,10 +9,9 @@
 - [sort via `--sort-by`](#sort-via---sort-by)
   - [sort pods by nodeName](#sort-pods-by-nodename)
   - [sort pods by restartCount](#sort-pods-by-restartcount)
-  - [sort by restart count](#sort-by-restart-count)
   - [sort via start time](#sort-via-start-time)
-  - [get the oldest pod](#get-the-oldest-pod)
   - [sort via created time](#sort-via-created-time)
+  - [get the oldest pod](#get-the-oldest-pod)
 - [run & create](#run--create)
   - [pod](#pod)
   - [deploy](#deploy)
@@ -134,13 +133,11 @@ $ kubectl -n <namespace> get po -o wide --sort-by="{.spec.nodeName}"
 $ kubectl --all-namespace get po -o wide --sort-by=.spec.nodeName
 
 # sort by nodeName + filter out some namespaces
-$ kubectl get pods --all-namespace \
+$ kubectl get pods --all-namespace --sort-by='.spec.nodeName' \
           --field-selector='metadata.namespace!=kube-system,metadata.namespace!=kube-flannel,metadata.namespace!=lens-metrics,metadata.namespace!=default' \
-          --sort-by='.spec.nodeName' \
           -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name'
 # or
-$ kubectl get pods --all-namespace \
-          --sort-by='.spec.nodeName' \
+$ kubectl get pods --all-namespace --sort-by='.spec.nodeName' \
           -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name' |
   awk 'NR==1 || ($2!="kube-system" && $2!="kube-flannel" && $2!="lens-metrics" && $2!="default")'
 ```
@@ -148,16 +145,18 @@ $ kubectl get pods --all-namespace \
 ### sort pods by restartCount
 ```bash
 $ kubectl -n <namespace> get po --sort-by="{.status.containerStatuses[:1].restartCount}"
-```
-
-### sort by restart count
-```bash
+# or
 $ kubectl -n <namespace> get pods --sort-by=.status.containerStatuses[0].restartCount
 ```
 
 ### sort via start time
 ```bash
 $ kubectl -n <namespace> get po --sort-by=.status.startTime
+```
+
+### sort via created time
+```bash
+$ kubectl -n <namespace> get pods --sort-by=.metadata.creationTimestamp
 ```
 
 ### get the oldest pod
@@ -168,11 +167,6 @@ $ kubectl -n <namespace> get po --sort-by=.status.startTime
 
 ```bash
 $ kubectl -n <namespace> get pods --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}'
-```
-
-### sort via created time
-```bash
-$ kubectl -n <namespace> get pods --sort-by=.metadata.creationTimestamp
 ```
 
 ## run & create
@@ -186,8 +180,7 @@ $ kubectl run debug --image=busybox -it --rm
 $ kubectl run debug --image=busybox -- sleep infinity
 pod/debug created
 # created with specific nodeSelector
-$ kubectl run debug \
-          --image=busybox \
+$ kubectl run debug --image=busybox \
           --overrides='{"spec": { "nodeSelector": {"kubernetes.io/hostname": "k8s-node-01"} }}'
 
 $ kubectl get pod
@@ -305,8 +298,7 @@ $ kubectl get pods --watch-only |
 
 - [list nodeName with podIP](https://stackoverflow.com/a/48983623/2940319)
   ```bash
-  $ kubectl get pod --all-namespaces -o json |
-    jq '.items[] | .spec.nodeName + " " + .status.podIP'
+  $ kubectl get pod --all-namespaces -o json | jq '.items[] | .spec.nodeName + " " + .status.podIP'
   ```
 
 ### [list all ready pods](https://stackoverflow.com/a/58993242/2940319)
@@ -377,10 +369,7 @@ Running Running Running Running Running Running Running Running Running
 
 ### list running images
 ```bash
-$ kubectl -n <namespace> get po -o jsonpath="{..image}" |
-     tr -s '[[:space:]]' '\n' |
-     sort |
-     uniq -c
+$ kubectl -n <namespace> get po -o jsonpath="{..image}" | tr -s '[[:space:]]' '\n' | sort | uniq -c
       2 gcr.io/kubernetes-helm/tiller:v2.14.3
       6 k8s.gcr.io/coredns:1.2.2
       6 k8s.gcr.io/etcd:3.2.24
@@ -436,9 +425,7 @@ $ curl --cacert ca.crt \
   {% raw %}
   ```bash
   $ kubectl get po -o jsonpath="{.items[*].spec['initContainers', 'containers'][*].image}" |
-            tr -s '[[:space:]]' '\n' |
-            sort |
-            uniq -c
+    tr -s '[[:space:]]' '\n' | sort | uniq -c
         2 jenkins:2.452.2-lts-jdk17
         2 docker.io/kiwigrid/k8s-sidecar:1.27.4
 
@@ -455,9 +442,7 @@ $ curl --cacert ca.crt \
 
     ```bash
     $ kubectl get pods --all-namespaces -o jsonpath="{.items[*].spec.containers[*].image}" |
-                  tr -s '[[:space:]]' '\n' |
-                  sort |
-                  uniq -c
+                  tr -s '[[:space:]]' '\n' | sort | uniq -c
     # or
     $ kubectl get pods --all-namespaces -o jsonpath="{.items[*].spec.containers[*].image}"
     ```
@@ -470,9 +455,7 @@ $ kubectl get pods --all-namespaces \
 
 # list container names
 $ kubectl get po -o jsonpath="{.items[*].spec['initContainers', 'containers'][*].name}" |
-        tr -s '[[:space:]]' '\n' |
-        sort |
-        uniq -c
+        tr -s '[[:space:]]' '\n' | sort | uniq -c
       1 config-reload
       1 config-reload-init
       1 init
