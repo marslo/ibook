@@ -7,7 +7,7 @@
   - [filter via json](#filter-via-json)
   - [list pod details for failure pods](#list-pod-details-for-failure-pods)
 - [sort via `--sort-by`](#sort-via---sort-by)
-  - [sorting pods by nodeName](#sorting-pods-by-nodename)
+  - [sort pods by nodeName](#sort-pods-by-nodename)
   - [sort pods by restartCount](#sort-pods-by-restartcount)
   - [sort by restart count](#sort-by-restart-count)
   - [sort via start time](#sort-via-start-time)
@@ -127,11 +127,22 @@ done
 
 ## [sort via `--sort-by`](https://stackoverflow.com/a/39235513/2940319)
 
-### sorting pods by nodeName
+### sort pods by nodeName
 ```bash
 $ kubectl -n <namespace> get po -o wide --sort-by="{.spec.nodeName}"
 # or
 $ kubectl --all-namespace get po -o wide --sort-by=.spec.nodeName
+
+# sort by nodeName + filter out some namespaces
+$ kubectl get pods --all-namespace \
+          --field-selector='metadata.namespace!=kube-system,metadata.namespace!=kube-flannel,metadata.namespace!=lens-metrics,metadata.namespace!=default' \
+          --sort-by='.spec.nodeName' \
+          -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name'
+# or
+$ kubectl get pods --all-namespace \
+          --sort-by='.spec.nodeName' \
+          -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name' |
+  awk 'NR==1 || ($2!="kube-system" && $2!="kube-flannel" && $2!="lens-metrics" && $2!="default")'
 ```
 
 ### sort pods by restartCount
@@ -146,8 +157,7 @@ $ kubectl -n <namespace> get pods --sort-by=.status.containerStatuses[0].restart
 
 ### sort via start time
 ```bash
-$ kubectl -n <namespace> get po \
-    --sort-by=.status.startTime
+$ kubectl -n <namespace> get po --sort-by=.status.startTime
 ```
 
 ### get the oldest pod
@@ -157,15 +167,12 @@ $ kubectl -n <namespace> get po \
 {% endhint %}
 
 ```bash
-$ kubectl -n <namespace> get pods \
-    --sort-by=.metadata.creationTimestamp \
-    -o jsonpath='{.items[-1:].metadata.name}'
+$ kubectl -n <namespace> get pods --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}'
 ```
 
 ### sort via created time
 ```bash
-$ kubectl -n <namespace> get pods \
-    --sort-by=.metadata.creationTimestamp
+$ kubectl -n <namespace> get pods --sort-by=.metadata.creationTimestamp
 ```
 
 ## run & create
@@ -180,8 +187,8 @@ $ kubectl run debug --image=busybox -- sleep infinity
 pod/debug created
 # created with specific nodeSelector
 $ kubectl run debug \
-              --image=busybox \
-              --overrides='{"spec": { "nodeSelector": {"kubernetes.io/hostname": "k8s-node-01"} }}'
+          --image=busybox \
+          --overrides='{"spec": { "nodeSelector": {"kubernetes.io/hostname": "k8s-node-01"} }}'
 
 $ kubectl get pod
 NAME    READY   STATUS    RESTARTS   AGE
@@ -239,7 +246,7 @@ $ kubectl get pods --watch-only |
 > [!NOTE|label:references:]
 > - [Can kubectl describe show timestamp of pod events?](https://stackoverflow.com/a/59846576/2940319)
 
-- via evnets
+- via events
   ```bash
   $ kubectl get events -o custom-columns=FirstSeen:.firstTimestamp,LastSeen:.lastTimestamp,Count:.count,From:.source.component,Type:.type,Reason:.reason,Message:.message \
             --field-selector involvedObject.kind=Pod,involvedObject.name=<pod-name>
@@ -288,23 +295,18 @@ $ kubectl get pods --watch-only |
 
 - [list](https://stackoverflow.com/a/64047982/2940319)
   ```bash
-  $ kubectl get pods \
-                --all-namespaces \
-                --output 'jsonpath={range .items[*]}{.spec.nodeName}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\n"}{end}
+  $ kubectl get pods --all-namespaces \
+            --output 'jsonpath={range .items[*]}{.spec.nodeName}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\n"}{end}
   ```
 - [or list with custom-columns](https://stackoverflow.com/a/48983984/2940319)
   ```bash
-  $ kubectl get pod \
-                --all-namespaces
-                -o=custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName \
+  $ kubectl get pod --all-namespaces -o custom-columns='NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName'
   ```
 
 - [list nodeName with podIP](https://stackoverflow.com/a/48983623/2940319)
   ```bash
-  $ kubectl get pod \
-                --all-namespaces \
-                -o json |
-                jq '.items[] | .spec.nodeName + " " + .status.podIP'
+  $ kubectl get pod --all-namespaces -o json |
+    jq '.items[] | .spec.nodeName + " " + .status.podIP'
   ```
 
 ### [list all ready pods](https://stackoverflow.com/a/58993242/2940319)
@@ -323,13 +325,12 @@ $ kubectl get pods --all-namespaces -o json |
   > - [How can I view pods with kubectl and filter based on having a status of ImagePullBackOff?](https://stackoverflow.com/a/57222793/2940319)
 
   ```bash
-  $ kubectl get pod --all-namespaces \
-                    -o=json |
-                    jq '.items[]|select(any( .status.containerStatuses[]; .state.waiting.reason=="ImagePullBackOff"))|.metadata.name'
+  $ kubectl get pod --all-namespaces -o=json |
+    jq '.items[]|select(any( .status.containerStatuses[]; .state.waiting.reason=="ImagePullBackOff"))|.metadata.name'
 
   # or
   $ kubectl get pod --all-namespaces \
-                    -o jsonpath='{.items[?(@.status.containerStatuses[*].state.waiting.reason=="ImagePullBackOff")].metadata.name}'
+            -o jsonpath='{.items[?(@.status.containerStatuses[*].state.waiting.reason=="ImagePullBackOff")].metadata.name}'
   ```
 
 ### [list error status pods](https://stackoverflow.com/a/53327330/2940319)
@@ -341,8 +342,7 @@ $ kubectl get pods --all-namespaces -o json |
 {% endhint %}
 
 ```bash
-$ kubectl -n <namespace> get po \
-          --field-selector status.phase=Failed
+$ kubectl -n <namespace> get po --field-selector status.phase=Failed
 ```
 
 #### list and delete all error status pods
@@ -350,46 +350,34 @@ $ kubectl -n <namespace> get po \
 $ for i in $(kubectl get po --no-headers --all-namespaces --field-selector status.phase=Failed -o=custom-columns=NAMESPACE:.metadata.namespace | sort -u); do
     kubectl -n $i delete po --field-selector status.phase=Failed --force --grace-period=0
   done
+
+# or
+$ kubectl -n <namespace> delete po --field-selector status.phase=Failed
+
+# or - https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-346746104
+$ kubectl -n <namespace> get po --field-selector=status.phase!=Running
+
+# or - https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-504405180
+$ kubectl --all-namespaces get po --field-selector=status.phase!=Running,status.phase!=Succeeded
+
+# or - https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-346573122
+$ kubectl get po --all-namespaces -o json |
+          jq -r '.items[] |
+          select(.status.phase != "Running" \
+                 or ([ .status.conditions[] | select(.type == "Ready" and .status == "False") ] | length ) == 1 \
+                ) |
+        .metadata.namespace + "/" + .metadata.name'
 ```
-
-- or
-  ```bash
-  $ kubectl -n <namespace> delete po \
-            --field-selector status.phase=Failed
-  ```
-
-- [or](https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-346746104)
-  ```bash
-  $ kubectl -n <namespace> get po \
-            --field-selector=status.phase!=Running
-  ```
-
-- [or](https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-504405180)
-  ```bash
-  $ kubectl --all-namespaces get po \
-            --field-selector=status.phase!=Running,status.phase!=Succeeded
-  ```
-
-- [or](https://github.com/kubernetes/kubernetes/issues/49387#issuecomment-346573122)
-  ```bash
-  $ kubectl get po --all-namespaces -o json  \
-          | jq -r '.items[] \
-          | select(.status.phase != "Running" \
-                   or ([ .status.conditions[] | select(.type == "Ready" and .status == "False") ] | length ) == 1 \
-                  ) \
-          | .metadata.namespace + "/" + .metadata.name'
-  ```
 
 ### [list all pods statuses only](https://medium.com/faun/kubectl-commands-cheatsheet-43ce8f13adfb)
 ```bash
-$ kubectl -n <namespace> get po \
-          -o=jsonpath='{.items[*].status.phase}'
+$ kubectl -n <namespace> get po -o=jsonpath='{.items[*].status.phase}'
 Running Running Running Running Running Running Running Running Running
 ```
 
 ### list running images
 ```bash
-$ kubectl4 -n <namespace> get po -o jsonpath="{..image}" |
+$ kubectl -n <namespace> get po -o jsonpath="{..image}" |
      tr -s '[[:space:]]' '\n' |
      sort |
      uniq -c
@@ -409,8 +397,7 @@ $ kubectl4 -n <namespace> get po -o jsonpath="{..image}" |
 
 ### list running pods
 ```bash
-$ kubectl -n <namespace> get po \
-          -o=custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName
+$ kubectl -n <namespace> get po -o=custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName
 NAME                                        STATUS    NODE
 coredns-59dd98b545-7t25l                    Running   k8s-node01
 coredns-59dd98b545-lnklx                    Running   k8s-node02
@@ -420,33 +407,24 @@ coredns-59dd98b545-ltj5p                    Running   k8s-node03
 
 ### [list pods on nodes](https://stackoverflow.com/a/39235513/2940319)
 
-- specific nodes
-  ```bash
-  $ kubectl get pods --all-namespaces \
-                     -o wide \
-                     --field-selector spec.nodeName=<node>
-  ```
+```bash
+# specific nodes
+$ kubectl get pods --all-namespaces -o wide --field-selector spec.nodeName=<node>
 
-- all nodes
-  ```bash
-  $ kubectl get pods -o wide \
-                     --sort-by="{.spec.nodeName}"
-  ```
+# all nodes
+$ kubectl get pods -o wide --sort-by="{.spec.nodeName}"
 
-  - via label filter
-    ```bash
-    $ for n in $(kubectl get nodes -l your_label_key=your_label_value --no-headers | cut -d " " -f1); do
-        kubectl get pods --all-namespaces  --no-headers --field-selector spec.nodeName=${n}
-      done
-    ```
+# via label filter
+$ for n in $(kubectl get nodes -l your_label_key=your_label_value --no-headers | cut -d " " -f1); do
+    kubectl get pods --all-namespaces  --no-headers --field-selector spec.nodeName=${n}
+  done
 
-  - via API
-    ```bash
-    $ curl --cacert ca.crt \
-           --cert apiserver.crt \
-           --key apiserver.key \
-           https://<server>:<port>/api/v1/namespaces/<namespace>/pods?fieldSelector=spec.nodeName%3Dsomenodename
-    ```
+# via API
+$ curl --cacert ca.crt \
+       --cert apiserver.crt \
+       --key apiserver.key \
+       https://<server>:<port>/api/v1/namespaces/<namespace>/pods?fieldSelector=spec.nodeName%3Dsomenodename
+```
 
 ### list all containers
 
@@ -471,46 +449,40 @@ coredns-59dd98b545-ltj5p                    Running   k8s-node03
   {% endraw %}
 
   - for all namespaces
-    - [list all container images in all namespaces](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/)
+
+    > [!NOTE|label:references:]
+    > - [list all container images in all namespaces](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/)
+
     ```bash
-    $ kubectl get pods \
-                  --all-namespaces \
-                  -o jsonpath="{.items[*].spec.containers[*].image}" |
+    $ kubectl get pods --all-namespaces -o jsonpath="{.items[*].spec.containers[*].image}" |
                   tr -s '[[:space:]]' '\n' |
                   sort |
                   uniq -c
     # or
-    $ kubectl get pods \
-                  --all-namespaces \
-                  -o jsonpath="{.items[*].spec.containers[*].image}"
+    $ kubectl get pods --all-namespaces -o jsonpath="{.items[*].spec.containers[*].image}"
     ```
 
 ### [list container images by pod](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/#list-container-images-by-pod)
-  ```bash
-  $ kubectl get pods \
-                --all-namespaces \
-                -o=jsonpath='{range .items[*]}{"\n"}{.metadata.name}{":\t"}{range .spec.containers[*]}{.image}{", "}{end}{end}' |
-                sort
-  ```
+```bash
+$ kubectl get pods --all-namespaces \
+          -o=jsonpath='{range .items[*]}{"\n"}{.metadata.name}{":\t"}{range .spec.containers[*]}{.image}{", "}{end}{end}' |
+  sort
 
-- list container names
-  ```bash
-  $ kubectl get po -o jsonpath="{.items[*].spec['initContainers', 'containers'][*].name}" |
-          tr -s '[[:space:]]' '\n' |
-          sort |
-          uniq -c
-        1 config-reload
-        1 config-reload-init
-        1 init
-        1 jenkins
-  ```
+# list container names
+$ kubectl get po -o jsonpath="{.items[*].spec['initContainers', 'containers'][*].name}" |
+        tr -s '[[:space:]]' '\n' |
+        sort |
+        uniq -c
+      1 config-reload
+      1 config-reload-init
+      1 init
+      1 jenkins
 
-- list container image by pod
-  ```bash
-  $ kubectl get po -o jsonpath='{range .items[*]}{"\n"}{.metadata.name}{":\t"}{range .spec.containers[*]}{.image}{", "}{end}{end}' | sort
+# list container image by pod
+$ kubectl get po -o jsonpath='{range .items[*]}{"\n"}{.metadata.name}{":\t"}{range .spec.containers[*]}{.image}{", "}{end}{end}' | sort
 
-  staging-jenkins-0:        jenkins:2.452.2-lts-jdk17, docker.io/kiwigrid/k8s-sidecar:1.27.4,
-  ```
+staging-jenkins-0:        jenkins:2.452.2-lts-jdk17, docker.io/kiwigrid/k8s-sidecar:1.27.4,
+```
 
 ### get port enabled in pod
 ```bash
@@ -545,23 +517,21 @@ $ kubectl -n <namespace> get deploy -o=jsonpath='{.items[*].metadata.name}'
   ```bash
   $ kubectl -n kube-system get po --output=jsonpath={.items..metadata.name}
   coredns-c7ddbcccb-5cj5z coredns-c7ddbcccb-lxsw6 coredns-c7ddbcccb-prjfk ...
-  ```
-  - or
-    ```bash
-    $ kubectl -n kube-system get po -o jsonpath="{range .items[*]}{@.metadata.name}{'\n'}{end}" |
-              head -10
-    coredns-c7ddbcccb-5cj5z
-    coredns-c7ddbcccb-lxsw6
-    coredns-c7ddbcccb-prjfk
-    etcd-node03
-    etcd-node04
-    etcd-node01
-    kube-apiserver-node03
-    kube-apiserver-node04
-    kube-apiserver-node01
-    kube-controller-manager-node03
-    ```
 
+  # or
+  $ kubectl -n kube-system get po -o jsonpath="{range .items[*]}{@.metadata.name}{'\n'}{end}" |
+            head -10
+  coredns-c7ddbcccb-5cj5z
+  coredns-c7ddbcccb-lxsw6
+  coredns-c7ddbcccb-prjfk
+  etcd-node03
+  etcd-node04
+  etcd-node01
+  kube-apiserver-node03
+  kube-apiserver-node04
+  kube-apiserver-node01
+  kube-controller-manager-node03
+  ```
 
 ## output
 
@@ -603,33 +573,28 @@ kube-apiserver-node03
 kube-apiserver-node04
 kube-apiserver-node01
 kube-controller-manager-node03
+
+# or
+$ kubectl -n kube-system get pods \
+          --template '{{range .items}}{{.metadata.name}}{{"\n"}}{{end}}' |
+          head
+coredns-c7ddbcccb-5cj5z
+coredns-c7ddbcccb-lxsw6
+coredns-c7ddbcccb-prjfk
+etcd-node03
+etcd-node04
+etcd-node01
+kube-apiserver-node03
+kube-apiserver-node04
+kube-apiserver-node01
+kube-controller-manager-node03
 ```
 {% endraw %}
-
-- or
-  {% raw %}
-  ```bash
-  $ kubectl -n kube-system get pods \
-            --template '{{range .items}}{{.metadata.name}}{{"\n"}}{{end}}' |
-            head
-  coredns-c7ddbcccb-5cj5z
-  coredns-c7ddbcccb-lxsw6
-  coredns-c7ddbcccb-prjfk
-  etcd-node03
-  etcd-node04
-  etcd-node01
-  kube-apiserver-node03
-  kube-apiserver-node04
-  kube-apiserver-node01
-  kube-controller-manager-node03
-  ```
-  {% endraw %}
 
 ### custom-columns
 - `Name:.metadata.name`
   ```bash
-  $ kubectl get po --all-namespaces \
-                   -o=custom-columns=NAMESPACE:.metadata.namespace
+  $ kubectl get po --all-namespaces -o=custom-columns=NAMESPACE:.metadata.namespace
   ```
 - `NODE:.spec.nodeName`
 - `IPS:status.podIPs`
@@ -641,16 +606,13 @@ kube-controller-manager-node03
 - `QOS-CLASS:.status.qosClass`
 
 #### [list all images running in particular namespace](https://kubernetes.io/docs/reference/kubectl/cheatsheet/#formatting-output)
-  ```bash
-  $ kubectl -n <namespace> get po \
-            --output=custom-columns="NAME:.metadata.name,IMAGE:.spec.containers[*].image"
-  ```
 
-  - list all images exclude `'k8s.gcr.io/coredns:1.6.2'`
-    ```bash
-    $ kubectl --all-namespaces get pods \
-              -o=custom-columns='DATA:spec.containers[?(@.image!="k8s.gcr.io/coredns:1.6.2")].image'
-    ```
+```bash
+$ kubectl -n <namespace> get po --output=custom-columns="NAME:.metadata.name,IMAGE:.spec.containers[*].image"
+
+# list all images exclude `'k8s.gcr.io/coredns:1.6.2'`
+$ kubectl --all-namespaces get pods -o=custom-columns='DATA:spec.containers[?(@.image!="k8s.gcr.io/coredns:1.6.2")].image'
+```
 
 #### [list via `-o custom-columns=":metadata.name"`](https://stackoverflow.com/a/52691455/2940319)
 ```bash
@@ -668,8 +630,7 @@ kube-apiserver-node01
 
 #### QOS
 ```bash
-$ kubectl -n kube-system get po \
-          -o custom-columns=NAME:.metadata.name,NAMESPACE:.metadata.namespace,QOS-CLASS:.status.qosClass
+$ kubectl -n kube-system get po -o custom-columns=NAME:.metadata.name,NAMESPACE:.metadata.namespace,QOS-CLASS:.status.qosClass
 NAME                                        NAMESPACE     QOS-CLASS
 coredns-59dd98b545-7t25l                    kube-system   Burstable
 coredns-59dd98b545-lnklx                    kube-system   Burstable
@@ -713,31 +674,29 @@ devops-jenkins-659f4c6d44-d2w76
 
 ```bash
 $ kubectl -n <namespace> get po <po-name> -o yaml | kubectl replace --force -f -
+
+# result
+$ kubectl -n <namespace> get po -w
+NAME                   READY    STATUS    RESTARTS   AGE
+mypo-659f4c6d44-72hb5   1/1     Running   0          47h
+mypo-659f4c6d44-72hb5   1/1     Terminating   0          47h
+mypo-659f4c6d44-d2w76   0/1     Pending       0          0s
+mypo-659f4c6d44-d2w76   0/1     Pending       0          0s
+mypo-659f4c6d44-d2w76   0/1     ContainerCreating   0          0s
+mypo-659f4c6d44-d2w76   1/1     Running             0          2s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
+mypo-659f4c6d44-72hb5   0/1     Pending             0          0s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          1s
+mypo-659f4c6d44-72hb5   0/1     Terminating         0          1s
+
+# or
+$ kubectl -n <namespace> scale deployment <name> --replicas=0
 ```
-- result
-  ```bash
-  $ kubectl -n <namespace> get po -w
-  NAME                   READY    STATUS    RESTARTS   AGE
-  mypo-659f4c6d44-72hb5   1/1     Running   0          47h
-  mypo-659f4c6d44-72hb5   1/1     Terminating   0          47h
-  mypo-659f4c6d44-d2w76   0/1     Pending       0          0s
-  mypo-659f4c6d44-d2w76   0/1     Pending       0          0s
-  mypo-659f4c6d44-d2w76   0/1     ContainerCreating   0          0s
-  mypo-659f4c6d44-d2w76   1/1     Running             0          2s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          47h
-  mypo-659f4c6d44-72hb5   0/1     Pending             0          0s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          0s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          1s
-  mypo-659f4c6d44-72hb5   0/1     Terminating         0          1s
-  ```
-  - or
-    ```bash
-    $ kubectl -n <namespace> scale deployment <name> --replicas=0
-    ```
 
 ## upgrade and rollback
 
@@ -809,10 +768,10 @@ jenkins   ClusterIP   10.111.230.13   <none>        8080/TCP,30338/TCP   18h
 
 # create new pod
 $ kubectl run ubuntu-marslo \
-              --image=ubuntu:18.04 \
-              --overrides='{"spec": { "nodeSelector": {"kubernetes.io/hostname": "k8s-node-01"}}}' \
-              -it \
-              --rm
+          --image=ubuntu:18.04 \
+          --overrides='{"spec": { "nodeSelector": {"kubernetes.io/hostname": "k8s-node-01"}}}' \
+          -it \
+          --rm
 
 # check DNS
 <ubuntu-marslo> $ cat /etc/resolv.conf

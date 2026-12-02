@@ -181,9 +181,8 @@ etcd-0               Healthy   {"health":"true"}
 - name
   ```bash
   $ kubectl -n devops get po -o custom-columns='NAME:metadata.name'
-  ```
-- or
-  ```bash
+
+  # or
   $ kubectl -n devops get deploy jenkins -o custom-columns="NAME:metadata.name, IMAGES:..image"
   NAME              IMAGES
   jenkins   jenkins/jenkins:2.187
@@ -191,8 +190,7 @@ etcd-0               Healthy   {"health":"true"}
 
 - [get where pods are running](https://faun.pub/kubectl-commands-cheatsheet-43ce8f13adfb)
   ```bash
-  $ kubectl get pod -o=custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName \
-                    --all-namespaces
+  $ kubectl get pod -o=custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName --all-namespaces
   ```
 
 - sort pods by nodeName
@@ -208,25 +206,18 @@ etcd-0               Healthy   {"health":"true"}
 - sort by age
   ```bash
   $ kubectl get replicasets -o wide --sort-by=.metadata.creationTimestamp
+
+  # or ─ https://discuss.kubernetes.io/t/get-pods-descending-sorted-from-age/5545/2
+  $ kubectl get pods --sort-by=.status.startTime
+
+  # or ─ https://stackoverflow.com/a/66015183/2940319
+  $ kubectl get pods --field-selector=status.phase=Pending --sort-by=.metadata.creationTimestamp |
+    awk 'match($5,/^[1-5]d/) {print $0}'
   ```
-  - [or](https://discuss.kubernetes.io/t/get-pods-descending-sorted-from-age/5545/2)
-    ```bash
-    $ kubectl get pods --sort-by=.status.startTime
-    ```
-  - [or](https://stackoverflow.com/a/66015183/2940319)
-    ```bash
-    $ kubectl get pods --field-selector=status.phase=Pending \
-                       --sort-by=.metadata.creationTimestamp |
-              awk 'match($5,/^[1-5]d/) {print $0}'
-    ```
 
 ### get all images
 ```bash
-$ kubectl get pods --all-namespaces \
-                   -o jsonpath="{..image}" |
-          tr -s '[[:space:]]' '\n' |
-          sort |
-          uniq -c
+$ kubectl get pods --all-namespaces -o jsonpath="{..image}" | tr -s '[[:space:]]' '\n' | sort | uniq -c
 ```
 
 ## list
@@ -234,47 +225,36 @@ $ kubectl get pods --all-namespaces \
 ```bash
 $ kubectl -n devops get deployment jenkins -o=jsonpath='{.spec.template.spec.containers[:1].image}'
 jenkins/jenkins:2.187
+
+# or
+$ kubectl -n devops get deploy jenkins -o jsonpath="{..image}"
+jenkins/jenkins:2.187
 ```
-- or
-  ```bash
-  $ kubectl -n devops get deploy jenkins -o jsonpath="{..image}"
-  jenkins/jenkins:2.187
-  ```
 
 ### [list Container images by Pod](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/#list-container-images-by-pod)
+
+{% raw %}
 ```bash
 $ kubectl get pods --all-namespaces -o=jsonpath="{..image}" -l app=nginx
+
+# or ─ https://learnk8s.io/blog/kubectl-productivity/#3-use-the-custom-columns-output-format
+$ kubectl -n <namespace> get po \
+    -o custom-columns='NAME:metadata.name,IMAGES:spec.containers[*].image'
+
+# or ─ https://stackoverflow.com/a/60038868/2940319
+$ kubectl -n <namespace> get po <pod_name> -o jsonpath="{..containerID}"
+# or
+$ kubectl -n <namespace> get po <pod_name> -o go-template --template="{{ range .status.containerStatuses }}{{ .containerID }}{{end}}"
 ```
-
-- [or](https://learnk8s.io/blog/kubectl-productivity/#3-use-the-custom-columns-output-format)
-  ```bash
-  $ kubectl -n <namespace> get po \
-      -o custom-columns='NAME:metadata.name,IMAGES:spec.containers[*].image'
-  ```
-
-- [or](https://stackoverflow.com/a/60038868/2940319)
-  {% raw %}
-  ```bash
-  $ kubectl -n <namespace> get po <pod_name> -o jsonpath="{..containerID}"
-
-  # or
-  $ kubectl -n <namespace> get po <pod_name> \
-      -o go-template \
-      --template="{{ range .status.containerStatuses }}{{ .containerID }}{{end}}"
-  ```
-  {% endraw %}
+{% endraw %}
 
 ### [list all Container images in all namespaces](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/#list-all-container-images-in-all-namespaces)
 ```bash
 $ kubectl get pods --all-namespaces -o jsonpath="{.items[*].spec.containers[*].image}"
+
+# or
+$ kubectl get pods --all-namespaces -o jsonpath="{..image}" | tr -s '[[:space:]]' '\n' | sort | uniq -c
 ```
-- or
-  ```bash
-  $ kubectl get pods --all-namespaces -o jsonpath="{..image}" |
-    tr -s '[[:space:]]' '\n' |
-    sort |
-    uniq -c
-  ```
 
 ### [list Container images filtering by Pod namespace](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/#list-container-images-filtering-by-pod-namespace)
 ```bash
@@ -284,17 +264,13 @@ $ kubectl -n kube-system get pods -o jsonpath="{..image}"
 ### [list Container images using a go-template instead of jsonpath](https://kubernetes.io/docs/tasks/access-application-cluster/list-all-running-container-images/#list-container-images-using-a-go-template-instead-of-jsonpath)
 {% raw %}
 ```bash
-$ kubectl get po --all-namespaces \
-           -o go-template \
-           --template="{{range .items}}{{range .spec.containers}}{{.image}} {{end}}{{end}}"
+$ kubectl get po --all-namespaces -o go-template --template="{{range .items}}{{range .spec.containers}}{{.image}} {{end}}{{end}}"
+
+# or ─ https://stackoverflow.com/a/52736186/2940319
+$ kubectl get deploy \
+        -o=jsonpath="{range .items[*]}{'\n'}{.metadata.name}{':\t'}{range .spec.template.spec.containers[*]}{.image}{', '}{end}{end}"
 ```
 {% endraw %}
-
-- [or](https://stackoverflow.com/a/52736186/2940319)
-  ```bash
-  $ kubectl get deploy \
-          -o=jsonpath="{range .items[*]}{'\n'}{.metadata.name}{':\t'}{range .spec.template.spec.containers[*]}{.image}{', '}{end}{end}"
-  ```
 
 ### list all quota
 ```bash
@@ -307,86 +283,84 @@ $ for _i in $(kubectl get ns --no-headers | awk -F' ' '{print $1}'); do
 ### check api server healthy
 ```bash
 $ kubectl get apiservice
+
+# delete apiservers
+$ kubectl delete apiservice v1beta1.metrics.k8s.io
 ```
-- delete apiservers
-  ```bash
-  $ kubectl delete apiservice v1beta1.metrics.k8s.io
-  ```
 
 ### get apiservers
 ```bash
- $ kubectl get --raw=/apis
+$ kubectl get --raw=/apis
 ```
 
 ### get apiresources
-- check available
-  ```bash
-  $ kubectl api-resources
-  $ kubectl api-versions
-  ```
 
-- check apiservices registered
-  ```bash
-  $ kubectl get apiservices.apiregistration.k8s.io
-  $ kubectl get apiservices.apiregistration.k8s.io v1beta1.metrics.k8s.io -o yaml
-  ```
+```bash
+# check available
+$ kubectl api-resources
+$ kubectl api-versions
 
-  <!--sec data-title="details" data-id="section0" data-show=true data-collapse=true ces-->
-  ```bash
-  $ kubectl get apiservices.apiregistration.k8s.io
-  NAME                                   SERVICE                      AVAILABLE                 AGE
-  v1.                                    Local                        True                      4y
-  v1.apps                                Local                        True                      4y
-  v1.authentication.k8s.io               Local                        True                      4y
-  v1.authorization.k8s.io                Local                        True                      4y
-  v1.autoscaling                         Local                        True                      4y
-  v1.batch                               Local                        True                      4y
-  v1.monitoring.coreos.com               Local                        True                      168d
-  v1.networking.k8s.io                   Local                        True                      4y
-  v1.rbac.authorization.k8s.io           Local                        True                      4y
-  v1.storage.k8s.io                      Local                        True                      4y
-  v1beta1.admissionregistration.k8s.io   Local                        True                      4y
-  v1beta1.apiextensions.k8s.io           Local                        True                      4y
-  v1beta1.apps                           Local                        True                      4y
-  v1beta1.authentication.k8s.io          Local                        True                      4y
-  v1beta1.authorization.k8s.io           Local                        True                      4y
-  v1beta1.batch                          Local                        True                      4y
-  v1beta1.certificates.k8s.io            Local                        True                      4y
-  v1beta1.coordination.k8s.io            Local                        True                      4y
-  v1beta1.events.k8s.io                  Local                        True                      4y
-  v1beta1.extensions                     Local                        True                      4y
-  v1beta1.metrics.k8s.io                 kube-system/metrics-server   False (ServiceNotFound)   188d
-  v1beta1.policy                         Local                        True                      4y
-  v1beta1.rbac.authorization.k8s.io      Local                        True                      4y
-  v1beta1.scheduling.k8s.io              Local                        True                      4y
-  v1beta1.storage.k8s.io                 Local                        True                      4y
-  v1beta2.apps                           Local                        True                      4y
-  v2beta1.autoscaling                    Local                        True                      4y
-  v2beta2.autoscaling                    Local                        True                      4y0
+# check apiservices registered
+$ kubectl get apiservices.apiregistration.k8s.io
+$ kubectl get apiservices.apiregistration.k8s.io v1beta1.metrics.k8s.io -o yaml
+```
 
-  $ kubectl get apiservices.apiregistration.k8s.io v1beta1.metrics.k8s.io -o yaml --export
-  apiVersion: apiregistration.k8s.io/v1
-  kind: APIService
-  metadata:
-    name: v1beta1.metrics.k8s.io
-  spec:
-    group: metrics.k8s.io
-    groupPriorityMinimum: 100
-    insecureSkipTLSVerify: true
-    service:
-      name: prometheus-adapter
-      namespace: monitoring
-    version: v1beta1
-    versionPriority: 100
-  status:
-    conditions:
-    - lastTransitionTime: 2022-08-15T14:10:39Z
-      message: all checks passed
-      reason: Passed
-      status: "True"
-      type: Available
-  ```
-  <!--endsec-->
+<!--sec data-title="details" data-id="section0" data-show=true data-collapse=true ces-->
+```bash
+$ kubectl get apiservices.apiregistration.k8s.io
+NAME                                   SERVICE                      AVAILABLE                 AGE
+v1.                                    Local                        True                      4y
+v1.apps                                Local                        True                      4y
+v1.authentication.k8s.io               Local                        True                      4y
+v1.authorization.k8s.io                Local                        True                      4y
+v1.autoscaling                         Local                        True                      4y
+v1.batch                               Local                        True                      4y
+v1.monitoring.coreos.com               Local                        True                      168d
+v1.networking.k8s.io                   Local                        True                      4y
+v1.rbac.authorization.k8s.io           Local                        True                      4y
+v1.storage.k8s.io                      Local                        True                      4y
+v1beta1.admissionregistration.k8s.io   Local                        True                      4y
+v1beta1.apiextensions.k8s.io           Local                        True                      4y
+v1beta1.apps                           Local                        True                      4y
+v1beta1.authentication.k8s.io          Local                        True                      4y
+v1beta1.authorization.k8s.io           Local                        True                      4y
+v1beta1.batch                          Local                        True                      4y
+v1beta1.certificates.k8s.io            Local                        True                      4y
+v1beta1.coordination.k8s.io            Local                        True                      4y
+v1beta1.events.k8s.io                  Local                        True                      4y
+v1beta1.extensions                     Local                        True                      4y
+v1beta1.metrics.k8s.io                 kube-system/metrics-server   False (ServiceNotFound)   188d
+v1beta1.policy                         Local                        True                      4y
+v1beta1.rbac.authorization.k8s.io      Local                        True                      4y
+v1beta1.scheduling.k8s.io              Local                        True                      4y
+v1beta1.storage.k8s.io                 Local                        True                      4y
+v1beta2.apps                           Local                        True                      4y
+v2beta1.autoscaling                    Local                        True                      4y
+v2beta2.autoscaling                    Local                        True                      4y0
+
+$ kubectl get apiservices.apiregistration.k8s.io v1beta1.metrics.k8s.io -o yaml --export
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1beta1.metrics.k8s.io
+spec:
+  group: metrics.k8s.io
+  groupPriorityMinimum: 100
+  insecureSkipTLSVerify: true
+  service:
+    name: prometheus-adapter
+    namespace: monitoring
+  version: v1beta1
+  versionPriority: 100
+status:
+  conditions:
+  - lastTransitionTime: 2022-08-15T14:10:39Z
+    message: all checks passed
+    reason: Passed
+    status: "True"
+    type: Available
+```
+<!--endsec-->
 
 - troubleshooting
 
@@ -440,13 +414,10 @@ ok
 > - [Kubectl output options](https://gist.github.com/so0k/42313dbb3b547a0f51a547bb968696ba)
 > - [Getting Custom Output From Kubectl With Examples](https://technekey.com/customizing-the-kubectl-output/)
 
-
 ## patch
 
 ```bash
-
-$ kubectl patch deploy dev-jenkins -n devops-ci \
-          --type='json' \
+$ kubectl patch deploy dev-jenkins -n devops-ci --type='json' \
           -p='[{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value": "jenkins/jenkins:2.461-jdk17"}]'
 ```
 
@@ -520,10 +491,10 @@ $ kubectl -n devops-ci get deployment dev-jenkins -o json |
 - [`edit-last-applied`](https://www.mankier.com/1/kubectl-apply-edit-last-applied)
 
   ```bash
-  # Edit the last-applied-configuration annotations by type/name in YAML
+  # edit the last-applied-configuration annotations by type/name in YAML
   kubectl apply edit-last-applied deployment/nginx
 
-  # Edit the last-applied-configuration annotations by file in JSON
+  # edit the last-applied-configuration annotations by file in JSON
   kubectl apply edit-last-applied -f deploy.yaml -o json
   ```
 

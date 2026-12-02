@@ -52,6 +52,22 @@ $ npm install -g semantic-release @semantic-release/changelog @semantic-release/
 $ npm install -g semantic-release @semantic-release/commit-analyzer @semantic-release/release-notes-generator @semantic-release/changelog @semantic-release/exec @semantic-release/git @semantic-release/github
 ```
 
+```bash
+# fix notes issue
+$ while read -r tag; do
+    current="$( git log -1 --no-walk --format=%N --notes='refs/notes/semantic-release*' "${tag}" )"
+    test -n "${current//[[:space:]]/}" && continue
+    git notes --ref "semantic-release-${tag}" add -f -m '{"channels":[null]}' "${tag}^{commit}"
+    echo "noted: ${tag}"
+  done < <( git tag )
+
+# push (necessary)
+$ git push origin 'refs/notes/semantic-release-*:refs/notes/semantic-release-*'
+
+# verify
+$ while read -r tag; do printf "%s: %s\n" "${tag}" "$(git log -1 --no-walk --format=%N --notes='refs/notes/semantic-release*' "${tag}")"; done < <( git tag )
+```
+
 ## conventional commits
 
 > [!TIP|label:references:]
