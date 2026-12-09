@@ -6,12 +6,12 @@
   - [prune containers](#prune-containers)
   - [prune volumes](#prune-volumes)
   - [prune images](#prune-images)
+  - [purge image by time](#purge-image-by-time)
 - [docker rmi](#docker-rmi)
   - [docker rmi for keywords](#docker-rmi-for-keywords)
 - [docker rm](#docker-rm)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
 
 ## [prune](https://docs.docker.com/engine/reference/commandline/system_prune/)
 ```bash
@@ -61,11 +61,11 @@ $ docker container prune
 WARNING! This will remove all stopped containers.
 Are you sure you want to continue? [y/N] y
 Deleted Containers:
-5619dd2ca2fda889dea74a7951715aebabe08c05863eff6a9be0b108394111ec
-e777013b304984b0315099f142cc24d942902ac42b62e53ebe1d52a6102912a9
-7c09bf8b650968557a975e2cd1f43f6612307af892b5b864ac7b795a59b02d2c
-ce2e8698d03f6d6b2a8afcd8655baadc5bb31fbe9eaf425e015e0e4f476e0872
-5ee7d62799822a708de6d6b11c2dfbf04114784a77b574da4aa88d63757c180a
+56************************************************************ec
+e7************************************************************a9
+7c************************************************************2c
+ce************************************************************72
+5e************************************************************0a
 
 Total reclaimed space: 41.47MB
 
@@ -98,33 +98,38 @@ $ docker image prune --all
 $ docker image prune --all --force
 ```
 
+### purge image by time
+
+```bash
+# purge all images older than 30 days
+$ docker image prune -a --filter 'until=720h'
+
+# ─── purge by label ───
+# list
+$ docker image ls --filter 'label=org.opencontainers.image.title=task-tracker' --format 'table {{.Repository}}:{{.Tag}}\t{{.CreatedAt}}\t{{.Size}}'
+# purge image older than 10 days (240h)
+$ docker image prune -a --force --filter 'label=org.opencontainers.image.title=task-tracker' --filter 'until=240h'
+```
+
 ## docker rmi
 - remove via docker image
   {% raw %}
   ```bash
   $ docker rmi -f $(docker images "*/*/*/myimage" --format "{{.ID}}")
+
+  # or
+  $ docker images "*/*/*/myimage" --format "{{.ID}}" | xargs docker rmi -f
   ```
   {% endraw %}
-
-  - or
-    {% raw %}
-    ```bash
-    $ docker images "*/*/*/myimage" --format "{{.ID}}" | xargs docker rmi -f
-    ```
-    {% endraw %}
 
 - [remove `<none>` tag images](https://stackoverflow.com/a/33913711/2940319)
   ```bash
   $ docker images -q -f "dangling=true" | xargs docker rmi -f --no-trunc
-  ```
 
-- or
-  ```bash
+  # or
   $ docker rmi -f $(docker images --filter dangling=true -q)
-  ```
 
-- [or](https://stackoverflow.com/a/59933159/2940319)
-  ```bash
+  # or: https://stackoverflow.com/a/59933159/2940319
   $ docker image prune --filter="dangling=true"
   ```
 
@@ -147,20 +152,18 @@ $ if docker images ${name}:${tag} --format \"{{.Tag}}\" >/dev/null ; then
 - cleanup all image path with `artifactory.sample.com/docker/marslo/`
   ```bash
   $ docker rmi -f $(docker images artifactory.sample.com/docker/marslo/* -q)
+
+  # or
+  $ docker rmi -f $(docker images artifactory.sample.com/docker/*/* -q)
   ```
-  - or
-    ```bash
-    $ docker rmi -f $(docker images artifactory.sample.com/docker/*/* -q)
-    ```
 
 ## docker rm
 - [remove all stopped container](https://stackoverflow.com/a/61866643/2940319)
   {% raw %}
   ```bash
   $ docker ps --filter "status=exited" --format '{{.ID}}' | xargs docker rm -f
+
+  # or
+  $ docker rm $(docker ps -aq --filter "status=exited")
   ```
   {% endraw %}
-  - or
-    ```bash
-    $ docker rm $(docker ps -aq --filter "status=exited")
-    ```
