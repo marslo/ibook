@@ -127,15 +127,23 @@ done
 ## [sort via `--sort-by`](https://stackoverflow.com/a/39235513/2940319)
 
 ### sort pods by nodeName
+
+> [!NOTE|label:references:]
+> for `-o custom-columns`:
+> - `PHASE:.status.phase` : **Running**, **Pending**, **Succeeded**, **Failed**, **Unknown**
+> - `STATUS:.status.containerStatuses[*].state.terminated.reason` : **Completed**, **Error**, **ContainerCannotRun**, **CrashLoopBackOff**, **ImagePullBackOff**, **ErrImagePull**
+
 ```bash
 $ kubectl -n <namespace> get po -o wide --sort-by="{.spec.nodeName}"
 # or
 $ kubectl --all-namespace get po -o wide --sort-by=.spec.nodeName
+# or
+$ kubectl -A get pods --sort-by='.spec.nodeName' -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name,STATUS:.status.containerStatuses[*].state.terminated.reason'
 
 # sort by nodeName + filter out some namespaces
 $ kubectl get pods --all-namespace --sort-by='.spec.nodeName' \
-          --field-selector='metadata.namespace!=kube-system,metadata.namespace!=kube-flannel,metadata.namespace!=lens-metrics,metadata.namespace!=default' \
-          -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name'
+          --field-selector='metadata.namespace!=kube-system,metadata.namespace!=kube-flannel,metadata.namespace!=lens-metrics,metadata.namespace!=default,metadata.namespace!=monitoring' \
+          -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name,STATUS:.status.containerStatuses[*].state.terminated.reason'
 # or
 $ kubectl get pods --all-namespace --sort-by='.spec.nodeName' \
           -o custom-columns='NODE:.spec.nodeName,NAMESPACE:.metadata.namespace,POD:.metadata.name' |
