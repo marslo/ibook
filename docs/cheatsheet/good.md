@@ -29,6 +29,7 @@
   - [copy single file to multipule folders](#copy-single-file-to-multipule-folders)
 - [ldapsearch](#ldapsearch)
   - [search specific user](#search-specific-user)
+  - [check service account password strategy](#check-service-account-password-strategy)
   - [filter `DN` field only](#filter-dn-field-only)
   - [filter `SAMAccountName`, `uid` and `uidNumber` only](#filter-samaccountname-uid-and-uidnumber-only)
   - [filter particular group](#filter-particular-group)
@@ -643,32 +644,31 @@ $ echo dir{1..10} | xargs -n 1 cp file1
 ## ldapsearch
 
 > [!NOTE]
-> enhaanced script
-> - [marslo/mytools](https://github.com/marslo/mytools/blob/master/itool/ldapsearch)
-> reference:
-> - [ldapsearch Examples](https://docs.oracle.com/cd/E19693-01/819-0997/auto45/index.html)
-> - [The ldapsearch Tool](https://docs.oracle.com/cd/E19850-01/816-6400-10/lsearch.html)
-> - [Querying AD with ldapsearch](http://www.cs.rug.nl/~jurjen/ApprenticesNotes/ldapsearch_ad_query.html)
-> ```bash
-> -LLL                                          # just a particular way to display the results
-> -H ldap://wspace.mydomain.com                 # the URL where the LDAP server listens
-> -x                                            # use simple authentication, not SASL
-> -D 'user1'                                    # the account to use to authenticate to LDAP
-> -w 'user1password'                            # the password that goes with the account on the previous line
-> -E pr=1000/noprompt                           # ask the server for all pages, don't stop after one
-> -b 'ou=mydomain,dc=wspace,dc=mydomain,dc=com' # the base of the search. We don't want results from e.g. 'ou=blah,dc=wspace,dc=mydomain,dc=com'
-> '(&(objectClass=person)(uidNumber=*))'        # Ask for any entry that has attributes objectClass=person and uidNumber has a value
-> SAMAccountName uid uidNumber                  # Show only these attributes
-> ```
+> - enhaanced script: [marslo/mytools](https://github.com/marslo/mytools/blob/master/itool/ldapsearch)
+> - reference:
+>   - [ldapsearch Examples](https://docs.oracle.com/cd/E19693-01/819-0997/auto45/index.html)
+>   - [The ldapsearch Tool](https://docs.oracle.com/cd/E19850-01/816-6400-10/lsearch.html)
+>   - [Querying AD with ldapsearch](http://www.cs.rug.nl/~jurjen/ApprenticesNotes/ldapsearch_ad_query.html)
+>     ```bash
+>     -LLL                                          # just a particular way to display the results
+>     -H ldap://wspace.domain.com                   # the URL where the LDAP server listens
+>     -x                                            # use simple authentication, not SASL
+>     -o ldif-wrap="$(tput cols)"                   # wrap the output to the width of the terminal
+>     -D 'srv-user'                                 # the account to use to authenticate to LDAP
+>     -w 'password'                                 # the password that goes with the account on the previous line
+>     -E pr=1000/noprompt                           # ask the server for all pages, don't stop after one
+>     -b 'ou=domain,dc=wspace,dc=domain,dc=com'     # the base of the search. We don't want results from e.g. 'ou=blah,dc=wspace,dc=domain,dc=com'
+>     '(&(objectClass=person)(uidNumber=*))'        # Ask for any entry that has attributes objectClass=person and uidNumber has a value
+>     SAMAccountName uid uidNumber                  # Show only these attributes
+>     ```
 
 ### search specific user
 
-> [!NOTE]
-> info :
-> - ldap url         : `ldaps://ldap.mydomain.com:636`
-> - base search base : `dc=mydomain,dc=com`
-> - login user       : `user1` / `user1password`
-> - search           : `user2`
+> [!NOTE|label:info:]
+> - ldap url         : `ldaps://ldap.domain.com:636`
+> - base search base : `dc=domain,dc=com`
+> - login user       : `srv-user` / `password`
+> - search           : `account`
 >
 > [remove `#refldaps://..`](character/sed.html#remove-both--and-empty-lines)
 > - remove `#.*`
@@ -682,59 +682,73 @@ $ echo dir{1..10} | xargs -n 1 cp file1
 > - remove all
 >   ```bash
 >   $ ldapsearch ... | sed -r '/^(#.*)$/d;/^\s*$/d'
->
 >   # or
 >   $ ldapsearch ... | sed -r '/(^#.*)|(^\s*)$/d'
 >   ```
 
 ```bash
-$ ldapsearch \
-    -LLL \
-    -x \
-    -H 'ldaps://ldap.mydomain.com:636' \
-    -b 'dc=mydomain,dc=com' \
-    -D 'user1' \
-    -w 'user1password' \
-    CN='user2'
+$ ldapsearch -LLL -x -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'dc=domain,dc=com' \
+    -D 'srv-user' -w 'password' \
+    CN='account'
 ```
-- or insert password via interactive mode ( `-W` )
-  ```bash
-  $ ldapsearch \
-      -LLL \
-      -x \
-      -H 'ldaps://ldap.mydomain.com:636' \
-      -b 'dc=mydomain,dc=com' \
-      -W \
-      -D 'user1' \
-      CN='user2'
-  ```
+
+insert password via interactive mode ( `-W` )
+```bash
+$ ldapsearch -LLL -x -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'dc=domain,dc=com' -W \
+    -D 'srv-user' \
+    CN='account'
+```
+
+### check service account password strategy
+```bash
+$ ldapsearch -LLL -x -o ldif-wrap=no  \
+  -H 'ldaps://ldap.domain.com:636' \
+  -D 'srv-user' -W \
+  -b 'DC=domain,DC=com'
+  '(sAMAccountName=srv-account)' pwdLastSet userAccountControl msDS-UserPasswordExpiryTimeComputed lockoutTime
+```
+
+| 属性                                | 含义                                         | 值的格式                                                                       |
+| ----------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
+| userAccountControl                  | 账号状态的位标志（是否禁用、密码是否过期等） | 整数，各标志位相加                                                             |
+| pwdLastSet                          | 密码最后一次设置的时间                       | Windows FILETIME（1601-01-01 起的 100 纳秒数）；0 是特殊值：下次登录必须改密码 |
+| msDS-UserPasswordExpiryTimeComputed | AD 算出来的密码过期时间（只读）              | FILETIME；9223372036854775807（int64 最大值）表示永不过期；0 表示已经过期      |
+| lockoutTime                         | 账号被锁定的时间                             | FILETIME；0 或不存在表示没被锁                                                 |
+
+
+| 属性                                | srv-never-expired                                                                                    | srv-normal-account                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| userAccountControl                  | 66048 = 0x10200 = 512（NORMAL_ACCOUNT，启用的普通账号）+ 65536（DONT_EXPIRE_PASSWORD，密码永不过期） | 512 = NORMAL_ACCOUNT，没有 DONT_EXPIRE_PASSWORD，按域策略过期 |
+| pwdLastSet                          | 133299238907886513 = 2023-05-30 12:38 UTC（约 1289 天前）                                            | 0 = 必须在下次登录时修改密码                                  |
+| msDS-UserPasswordExpiryTimeComputed | 9223372036854775807 = 永不过期                                                                       | 0 = 已过期（由 pwdLastSet=0 推出）                            |
+| lockoutTime                         | 0 = 未锁定                                                                                           | -                                                             |
 
 ### filter `DN` field only
 ```bash
-$ ldapsearch \
-    [-LLL \]
-    -H 'ldaps://ldap.mydomain.com:636' \
-    -b 'dc=mydomain,dc=com' \
-    -x \
-    -D 'user1' \
-    -w 'user1password' \
-    CN='user2' \
-    DN
+$ ldapsearch -LLL -x -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'dc=domain,dc=com' \
+    -D 'srv-user' -w 'password' \
+    CN='account' dn
 ```
 
 ### filter `SAMAccountName`, `uid` and `uidNumber` only
 
 > [!TIP]
-> filter base on base DN (`OU=Person,DC=mydomain,DC=com`)
+> filter base on base DN (`OU=Person,DC=domain,DC=com`)
 
 ```bash
 $ ldapsearch \
     -LLL \
     -x \
-    -H 'ldaps://ldap.mydomain.com:636' \
-    -b 'ou=Workers,dc=mydomain,dc=com' \
-    -D 'user1' \
-    -w 'user1password' \
+    -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'ou=Workers,dc=domain,dc=com' \
+    -D 'srv-user' -w 'password' \
     -E 'pr=1000/noprompt' \
     '(&(objectClass=user)(sAMAccountName=*))' \
     SAMAccountName uid uidNumber DN
@@ -742,27 +756,48 @@ $ ldapsearch \
 
 ### filter particular group
 ```bash
-$ ldapsearch \
-    -x \
-    -H 'ldaps://ldap.mydomain.com:636' \
-    -b 'OU=DL,OU=Groups,OU=GLOBAL,OU=Sites,dc=mydomain,dc=com' \
-    -D 'user1' \
-    -w 'user1password' \
+$ ldapsearch -x -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'OU=DL,OU=Groups,OU=GLOBAL,OU=Sites,dc=domain,dc=com' \
+    -D 'srv-user' -w 'password' \
     -E 'pr=1000/noprompt' \
     '(&(objectClass=group)(CN=*))'
 ```
 
-- search particular group (`cn=DL-name-group`)
-  ```bash
-  $ ldapsearch \
-      -x \
-      -H 'ldaps://ldap.mydomain.com:636' \
-      -b 'OU=DL,OU=Groups,OU=GLOBAL,OU=Sites,dc=mydomain,dc=com' \
-      -D 'user1' \
-      -w 'user1password' \
-      -E 'pr=1000/noprompt' \
-      CN='DL-name-group'
-  ```
+```bash
+# search particular group (`cn=DL-name-group`)
+$ ldapsearch -LLL -x -o ldif-wrap="$(tput cols)" \
+    -H 'ldaps://ldap.domain.com:636' \
+    -b 'OU=DL,OU=Groups,OU=GLOBAL,OU=Sites,dc=domain,dc=com' \
+    -D 'srv-user' -w 'password' \
+    -E 'pr=1000/noprompt' \
+    CN='DL-name-group'
+```
+
+```bash
+# check group info
+$ ldapsearch -LLL -x -o ldif-wrap=no \
+    -H 'ldaps://ldap.domain.com:636' \
+    -D 'srv-user' -w 'password' \
+    -b 'DC=domain,DC=com' \
+    '(cn=DL-name-group)' description info managedBy whenCreated
+```
+
+```bash
+# check group members by `member` attribute
+$ ldapsearch -LLL -x -o ldif-wrap=no \
+  -H 'ldaps://ldap.domain.com:636' \
+  -D 'srv-user' -W \
+  -b 'DC=domain,DC=com' \
+  '(sAMAccountName=marslo)' memberOf
+
+# check nested group info
+$ ldapsearch -LLL -x -o ldif-wrap=no \
+  -H 'ldaps://ldap.domain.com:636' \
+  -D 'srv-user' -W \
+  -b 'DC=domain,DC=com'
+  '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=CN=marslo,OU=Workers,DC=domain,DC=com))' cn
+```
 
 ### get userCertificates
 
