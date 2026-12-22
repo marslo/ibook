@@ -46,6 +46,7 @@
   - [list failure rule suites](#list-failure-rule-suites)
   - [check failure evaluations](#check-failure-evaluations)
 - [tips](#tips)
+  - [list secrets](#list-secrets)
   - [read file content](#read-file-content)
   - [list repo folder structure](#list-repo-folder-structure)
   - [open in web](#open-in-web)
@@ -919,6 +920,11 @@ $ gh api -H 'X-GitHub-Api-Version: 2022-11-28' "/repos/${OWNER}/${REPO}/rulesets
 <!--endsec-->
 
 ## tips
+
+### list secrets
+```bash
+$ GH_HOST=github.com gh secret list --repo "${OWNER}/${REPO}"
+```
 
 ### read file content
 

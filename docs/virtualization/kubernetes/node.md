@@ -5,6 +5,7 @@
   - [list docker images running in node](#list-docker-images-running-in-node)
   - [list all Ready nodes](#list-all-ready-nodes)
   - [list nodes metrcs](#list-nodes-metrcs)
+  - [find jenkins orphan pod](#find-jenkins-orphan-pod)
 - [with status](#with-status)
 - [list node with label](#list-node-with-label)
   - [list node with multiple labels](#list-node-with-multiple-labels)
@@ -217,6 +218,50 @@ $ kubectl describe nodes | sed -n '/^Allocated /,/^Events:/ { /^  [^(]/ p; } ; /
     echo "Average usage (requests) : ${avg_percent_cpu}% CPU, ${avg_percent_mem}% memory."
   }
   ```
+
+### find jenkins orphan pod
+
+```bash
+$ command kubectl get pods -A -l jenkins=slave --no-headers | while read -r ns name rest; do
+  age=${rest##* }
+  log=$(command kubectl -n "${ns}" logs --since=1m --all-containers "${name}" 2>/dev/null)
+  command rg -q 'Unknown client name' <<< "${log}" || continue
+  url=$(command rg -m1 'Locating server among' <<< "${log}" | command rg -o 'https?://[^], ]*[^], /]' | paste -sd, -)
+  printf '%s\t%s\t%s\n' "${name}" "${url:--}" "${age}"
+done
+
+# results
+# jenkins-kube-27mtj  http://10.110.100.1 46d
+# jenkins-kube-595dr  http://10.110.100.1 100d
+```
+
+```bash
+# with namespace and ndeo name
+$ command kubectl get pods -A -l jenkins=slave --no-headers | while read -r ns name rest; do
+  age=${rest##* }
+  log=$(command kubectl -n "${ns}" logs --since=1m --all-containers "${name}" 2>/dev/null)
+  command rg -q 'Unknown client name' <<< "${log}" || continue
+  url=$(command rg -m1 'Locating server among' <<< "${log}" | command rg -o 'https?://[^], ]*[^], /]' | paste -sd, -)
+  node=$(command kubectl -n "${ns}" get pod "${name}" -o jsonpath='{.spec.nodeName}' 2>/dev/null)
+  printf '%s\t%s\t%s\t%s\t%s\n' "${ns}" "${name}" "${url:--}" "${age}" "${node:--}"
+done
+
+# or including both orphan and terminated pods
+$ command kubectl get pods -A -l jenkins=slave --no-headers | while read -r ns pod rest; do
+  age="${rest##* }"
+  out="$( command kubectl -n "${ns}" logs --since=1m --all-containers --ignore-errors "${pod}" 2>&1 )"
+  if   command rg -q 'Unknown client name' <<< "${out}"; then kind='orphan'
+  elif command rg -q 'is terminated'       <<< "${out}"; then kind='terminated'
+  else continue
+  fi
+  info="$( command kubectl -n "${ns}" get pod "${pod}" -o jsonpath='{.spec.nodeName}|{.status.containerStatuses[?(@.state.running)].name}|{.spec.containers[*].env[?(@.name=="JENKINS_URL")].value}' 2>/dev/null )"
+  IFS='|' read -r node running envUrl <<< "${info}"
+  test 'terminated' = "${kind}" && test -n "${running}" && continue
+  url="$( command rg -m1 'Locating server among' <<< "${out}" | command rg -o 'https?://[^], ]*[^], /]' | paste -sd, - )"
+  test -n "${url}" || url="$( command rg -o 'https?://[^], ]*[^], /]' <<< "${envUrl}" | sort -u | paste -sd, - )"
+  printf '%s\t%s\t%s\t%s\t%s\n' "${ns}" "${pod}" "${url:--}" "${age}" "${node:--}"
+done
+```
 
 ## with status
 
